@@ -1,0 +1,32 @@
+# секреты
+.env
+
+# локальное окружение и VCS
+.venv
+.git
+
+# IDE, инструменты Claude и рабочие заметки
+.idea
+.claude
+.claude-handoff.md
+WATCHLIST_PLAN.md
+
+# кеши инструментов (__pycache__ — на любой глубине)
+**/__pycache__
+.mypy_cache
+.pytest_cache
+.ruff_cache
+.coverage
+
+# все логи на любой глубине
+**/*.log
+
+# старый CLI-проект
+src
+tests
+
+# локальные данные
+crypto.db
+report.json
+celerybeat-schedule*
+staticfiles
