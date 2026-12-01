@@ -37,6 +37,12 @@ services:
     environment:
       <<: *app-env
       DJANGO_DEBUG: "False"
+    healthcheck:
+      test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/admin/login/')" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   worker:
     <<: *app
@@ -54,7 +60,8 @@ services:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       web:
-        condition: service_started
+        condition: service_healthy
+        restart: true
 
 volumes:
   crypto_pgdata:
