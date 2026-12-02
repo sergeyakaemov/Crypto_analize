@@ -8,13 +8,76 @@ Django-приложение, которое периодически забир�
 Стек: Django, Django REST Framework, PostgreSQL, Celery + Redis,
 JWT-аутентификация, документация OpenAPI (drf-spectacular).
 
-## Требования
+## Запуск в Docker
+
+Основной способ запуска: весь стек поднимается одной командой.
+
+### Требования
+
+- Docker Desktop (на Windows — с WSL 2 и включённой виртуализацией в BIOS)
+- make (на Windows: `winget install ezwinports.make`)
+
+### Запуск
+
+```bash
+copy .env.example .env
+```
+
+Заполнить `.env` (см. [таблицу переменных](#переменные-окружения)), затем:
+
+```bash
+make up
+docker compose exec web python manage.py createsuperuser
+```
+
+После запуска:
+
+- админка: http://localhost/admin/
+- Swagger UI: http://localhost/api/v1/docs/
+
+При старте `web` сам применяет миграции и собирает статику. База в контейнере
+своя, отдельная от локального PostgreSQL, поэтому суперпользователя для неё
+нужно создать отдельно (вторая команда выше).
+
+### Из чего состоит стек
+
+| Сервис | Что делает |
+|---|---|
+| `nginx` | обратный прокси, единственный сервис с портом наружу (80) |
+| `web` | Django под Gunicorn |
+| `worker` | Celery worker — выполняет фоновые задачи |
+| `beat` | Celery beat — раз в 5 минут ставит задачу сбора снимка рынка |
+| `db` | PostgreSQL 16 |
+| `redis` | Redis 7 — брокер задач, результаты задач и кеш лимитов |
+
+`web`, `worker` и `beat` запускаются из одного образа (`Dockerfile`) от
+непривилегированного пользователя `app`. Данные PostgreSQL хранятся в volume
+`crypto_pgdata` и сохраняются после `make down`.
+
+### Команды Makefile
+
+| Команда | Что делает | Где выполняется |
+|---|---|---|
+| `make up` | собрать образ и поднять стек | Docker |
+| `make down` | остановить стек, данные базы сохраняются | Docker |
+| `make logs` | логи всех сервисов в реальном времени (выход — Ctrl+C) | Docker |
+| `make test` | тесты в одноразовом контейнере `web` | Docker |
+| `make lint` | `ruff check` и `mypy` | локально, из `.venv` |
+| `make format` | `ruff format` и `ruff check --fix` | локально, из `.venv` |
+
+`lint` и `format` выполняются локально, потому что `format` переписывает файлы:
+в контейнере он изменил бы копию кода из образа, а не файлы в репозитории.
+Для них нужно активированное виртуальное окружение (см. следующий раздел).
+
+## Локальная установка (без Docker)
+
+### Требования
 
 - Python 3.12+
 - PostgreSQL
 - Redis — брокер задач Celery и кеш для счётчиков лимитов (на Windows подойдёт Memurai)
 
-## Установка для разработки
+### Установка для разработки
 
 Команды для PowerShell (Windows):
 
@@ -52,6 +115,7 @@ celery -A config beat -l info
 | `DJANGO_DEBUG` | режим отладки: `True` или `False` | `False` |
 | `DJANGO_ALLOWED_HOSTS` | разрешённые хосты через запятую | `localhost,127.0.0.1` |
 | `POSTGRES_PASSWORD` | пароль пользователя `postgres` | — |
+| `POSTGRES_HOST` | хост PostgreSQL | `localhost` |
 | `EXCHANGE_PROVIDER` | биржа: `coingecko` или `coinmarketcap` | `coingecko` |
 | `COINMARKETCAP_API_KEY` | ключ CoinMarketCap (если выбрана эта биржа) | — |
 | `CELERY_BROKER_URL` | адрес брокера задач | `redis://localhost:6379/0` |
@@ -60,6 +124,15 @@ celery -A config beat -l info
 
 `DJANGO_DEBUG` по умолчанию выключен: если на сервере забыть задать переменную,
 отладочные страницы с кодом и настройками не откроются посторонним.
+
+В Docker `.env` подключается ко всем сервисам, но `POSTGRES_HOST`, `CELERY_BROKER_URL`,
+`CELERY_RESULT_BACKEND`, `REDIS_CACHE_URL` и `DJANGO_DEBUG` (для `web` — `False`)
+задаёт `docker-compose.yml`: внутри сети Compose сервисы доступны по именам `db` и `redis`.
+Значения в `.env` для этих переменных остаются для локального запуска, менять их не нужно.
+
+`POSTGRES_PASSWORD` образ PostgreSQL читает только при первом запуске, когда volume
+пустой. Чтобы сменить пароль у уже созданной базы, его меняют SQL-командой
+`ALTER USER` внутри базы, а не только в `.env`.
 
 ## Запуск в продакшен-режиме
 
@@ -82,6 +155,14 @@ DJANGO_DEBUG=False gunicorn config.wsgi:application --bind 127.0.0.1:8000 --work
 
 ## Тесты
 
+В Docker:
+
+```bash
+make test
+```
+
+Локально:
+
 ```bash
 python -m pytest crypto/tests -q
 ```
@@ -90,8 +171,8 @@ python -m pytest crypto/tests -q
 
 Все эндпоинты находятся под префиксом `/api/v1/`.
 
-- Swagger UI: http://127.0.0.1:8000/api/v1/docs/
-- OpenAPI-схема: http://127.0.0.1:8000/api/v1/schema/
+- Swagger UI: http://localhost/api/v1/docs/ в Docker, http://127.0.0.1:8000/api/v1/docs/ при `runserver`
+- OpenAPI-схема: http://localhost/api/v1/schema/ в Docker, http://127.0.0.1:8000/api/v1/schema/ при `runserver`
 
 Для защищённых эндпоинтов получить токен через `POST /api/v1/token/`
 (логин и пароль пользователя), в Swagger нажать **Authorize** и вставить значение `access`.
