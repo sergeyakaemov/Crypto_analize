@@ -157,11 +157,13 @@ STORAGES = {
 
 
 # Кеш общий для всех воркеров gunicorn: здесь DRF хранит счётчики лимитов.
-# Тот же Redis, что у Celery, но отдельная база №2.
+# Бэкенд — django-redis. Тот же сервер Redis, что у Celery, но отдельная база №2
+# (№0 — брокер, №1 — результаты задач).
 CACHES = {
     "default": {
-        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "BACKEND": "django_redis.cache.RedisCache",
         "LOCATION": os.getenv("REDIS_CACHE_URL", "redis://localhost:6379/2"),
+        "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient"},
     }
 }
 
