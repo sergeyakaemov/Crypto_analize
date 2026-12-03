@@ -66,7 +66,6 @@ def fetch_snapshot_task(self, source_name=None):
         result = services.collect_snapshot(source_name)
         services.warm_analytics_cache()
         return result
-
     except requests.HTTPError as error:
         if _is_retryable_http_error(error):
             logger.warning(

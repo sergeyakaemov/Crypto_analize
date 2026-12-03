@@ -134,7 +134,7 @@ def collect_snapshot(source_name: str | None = None) -> dict[str, int | str]:
 
 
 def build_analytics() -> dict[str, Any]:
-    """Считает из БД"""
+    """Считает всю аналитику из БД в готовом для ответа API виде."""
     return {
         "market_stats": MarketStatsSerializer(market_stats()).data,
         "top_movers": CoinPriceSerializer(top_movers(), many=True).data,
@@ -143,12 +143,12 @@ def build_analytics() -> dict[str, Any]:
 
 
 def warm_analytics_cache() -> None:
-    """Кладёт аналитику в кэш"""
+    """Пересчитывает аналитику и кладёт её в кеш (прогрев после нового снимка)."""
     cache.set_many(build_analytics(), timeout=ANALYTICS_CACHE_TTL)
 
 
 def get_analytics(key: str) -> Any:
-    """Достаёт аналитику из кэша, при промахе пересчитывает"""
+    """Достаёт аналитику из кеша; при промахе считает из БД и заполняет все ключи."""
     data = cache.get(key)
     if data is None:
         analytics = build_analytics()
