@@ -243,13 +243,13 @@ CELERY_RESULT_SERIALIZER = "json"
 # совпадало с часовым поясом Django-проекта.
 CELERY_TIMEZONE = TIME_ZONE
 
-# Периодические задачи для Celery Beat. Формат: произвольное имя записи ->
-# какую задачу запускать и по какому расписанию. crontab(minute='*/5')
-# значит "в минуты, кратные 5" (:00, :05, :10, ...) — т.е. раз в 5 минут.
-# Для прод-режима (раз в час) достаточно заменить на crontab(minute=0).
+# Периодические задачи для Celery Beat. crontab(minute=0) значит
+# "в нулевую минуту каждого часа" (10:00, 11:00, ...) — т.е. раз в час.
+# Если меняешь расписание — поменяй и ANALYTICS_CACHE_TTL в services.py:
+# кеш аналитики должен жить чуть дольше интервала между запусками.
 CELERY_BEAT_SCHEDULE = {
-    "fetch-snapshot-every-5-minutes": {
+    "fetch-snapshot-every-hour": {
         "task": "crypto.tasks.fetch_snapshot_task",
-        "schedule": crontab(minute="*/5"),
+        "schedule": crontab(minute="0"),
     },
 }
