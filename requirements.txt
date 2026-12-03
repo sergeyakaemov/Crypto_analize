@@ -5,6 +5,7 @@ typer==0.26.7
 rich==15.0.0
 celery==5.5.3
 redis==5.2.1
+django-redis==7.0.0
 
 # Зависимости тестов
 pytest==9.0.3
