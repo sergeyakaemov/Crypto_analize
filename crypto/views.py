@@ -102,7 +102,7 @@ class MarketStatsView(APIView):
 
     @extend_schema(summary="Статистика рынка", responses=MarketStatsSerializer)
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        return Response(MarketStatsSerializer(services.market_stats()).data)
+        return Response(services.get_analytics("market_stats"))
 
 
 class TopMoversView(APIView):
@@ -110,7 +110,7 @@ class TopMoversView(APIView):
 
     @extend_schema(summary="Лидеры роста", responses=CoinPriceSerializer(many=True))
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        return Response(CoinPriceSerializer(services.top_movers(), many=True).data)
+        return Response(services.get_analytics("top_movers"))
 
 
 class VolumeLeadersView(APIView):
@@ -120,7 +120,7 @@ class VolumeLeadersView(APIView):
         summary="Лидеры по объёму торгов", responses=CoinPriceSerializer(many=True)
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        return Response(CoinPriceSerializer(services.volume_leaders(), many=True).data)
+        return Response(services.get_analytics("volume_leaders"))
 
 
 class SnapshotCollectView(APIView):

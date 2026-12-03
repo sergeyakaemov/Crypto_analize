@@ -1,7 +1,9 @@
 import pytest
+from django.core.cache import cache
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from crypto import services
 from crypto.models import Snapshot
 from crypto.tests.helpers import api_reverse
 
@@ -59,15 +61,6 @@ def test_market_stats_with_empty_latest_snapshot_returns_nulls(make_snapshot):
     assert response.data["max_price"] is None
 
 
-def test_market_stats_uses_single_query(make_snapshot, django_assert_num_queries):
-    make_snapshot(price=[1, 2, 3], market_cap=[1, 2, 3])
-
-    with django_assert_num_queries(1):
-        response = APIClient().get(api_reverse("market-stats"))
-
-    assert response.status_code == 200
-
-
 def test_top_movers_sorted_by_change_descending(make_snapshot):
     make_snapshot(price_change_24h=[1, 50, 10])
 
@@ -118,15 +111,6 @@ def test_top_movers_with_empty_latest_snapshot_returns_empty_list(make_snapshot)
 
     assert response.status_code == 200
     assert response.data == []
-
-
-def test_top_movers_uses_single_query(make_snapshot, django_assert_num_queries):
-    make_snapshot(price_change_24h=[1, 2, 3])
-
-    with django_assert_num_queries(1):
-        response = APIClient().get(api_reverse("top-movers"))
-
-    assert response.status_code == 200
 
 
 def test_volume_leaders_sorted_by_volume_descending(make_snapshot):
@@ -185,10 +169,36 @@ def test_volume_leaders_with_empty_latest_snapshot_returns_empty_list(make_snaps
     assert response.data == []
 
 
-def test_volume_leaders_uses_single_query(make_snapshot, django_assert_num_queries):
-    make_snapshot(total_volume=[1, 2, 3])
+# Имена маршрутов из crypto/urls.py (name=...) — по ним api_reverse находит адрес.
+ANALYTICS_URLS = ["market-stats", "top-movers", "volume-leaders"]
+# Ключи, под которыми build_analytics кладёт данные в кеш.
+ANALYTICS_CACHE_KEYS = ["market_stats", "top_movers", "volume_leaders"]
 
-    with django_assert_num_queries(1):
-        response = APIClient().get(api_reverse("volume-leaders"))
+
+@pytest.mark.parametrize("url_name", ANALYTICS_URLS)
+def test_analytics_cache_hit_makes_no_queries(
+    url_name, make_snapshot, django_assert_num_queries
+):
+    """Кеш прогрет, как после Celery-задачи, — ответ без единого SQL."""
+    make_snapshot(price=[1, 2, 3])
+    services.warm_analytics_cache()
+
+    with django_assert_num_queries(0):
+        response = APIClient().get(api_reverse(url_name))
 
     assert response.status_code == 200
+
+
+@pytest.mark.parametrize("url_name", ANALYTICS_URLS)
+def test_analytics_cache_miss_fills_all_keys(
+    url_name, make_snapshot, django_assert_num_queries
+):
+    """Кеш пуст — расчёт из БД. Пересчитываются все три аналитики разом
+    (по запросу на каждую), чтобы следующие запросы попали в кеш."""
+    make_snapshot(price=[1, 2, 3])
+
+    with django_assert_num_queries(3):
+        response = APIClient().get(api_reverse(url_name))
+
+    assert response.status_code == 200
+    assert len(cache.get_many(ANALYTICS_CACHE_KEYS)) == 3
