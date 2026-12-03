@@ -159,13 +159,24 @@ STORAGES = {
 # Кеш общий для всех воркеров gunicorn: здесь DRF хранит счётчики лимитов.
 # Бэкенд — django-redis. Тот же сервер Redis, что у Celery, но отдельная база №2
 # (№0 — брокер, №1 — результаты задач).
+#
+# IGNORE_EXCEPTIONS: если Redis недоступен, кеш не роняет запрос с 500, а ведёт
+# себя как пустой — get() возвращает None, set() ничего не делает. Аналитика
+# тогда считается из БД, сайт работает медленнее, но работает. Цена: пока Redis
+# лежит, throttling не действует — счётчикам лимитов негде храниться.
 CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",
         "LOCATION": os.getenv("REDIS_CACHE_URL", "redis://localhost:6379/2"),
-        "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient"},
+        "OPTIONS": {
+            "CLIENT_CLASS": "django_redis.client.DefaultClient",
+            "IGNORE_EXCEPTIONS": True,
+        },
     }
 }
+
+# Проглоченные ошибки Redis пишем в лог, иначе о падении кеша никто не узнает.
+DJANGO_REDIS_LOG_IGNORED_EXCEPTIONS = True
 
 
 # Биржа для запросов цен и проверки символов: ключ из crypto.sources.SOURCES
