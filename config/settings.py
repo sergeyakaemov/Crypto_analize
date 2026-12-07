@@ -157,13 +157,26 @@ STORAGES = {
 
 
 # Кеш общий для всех воркеров gunicorn: здесь DRF хранит счётчики лимитов.
-# Тот же Redis, что у Celery, но отдельная база №2.
+# Бэкенд — django-redis. Тот же сервер Redis, что у Celery, но отдельная база №2
+# (№0 — брокер, №1 — результаты задач).
+#
+# IGNORE_EXCEPTIONS: если Redis недоступен, кеш не роняет запрос с 500, а ведёт
+# себя как пустой — get() возвращает None, set() ничего не делает. Аналитика
+# тогда считается из БД, сайт работает медленнее, но работает. Цена: пока Redis
+# лежит, throttling не действует — счётчикам лимитов негде храниться.
 CACHES = {
     "default": {
-        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "BACKEND": "django_redis.cache.RedisCache",
         "LOCATION": os.getenv("REDIS_CACHE_URL", "redis://localhost:6379/2"),
+        "OPTIONS": {
+            "CLIENT_CLASS": "django_redis.client.DefaultClient",
+            "IGNORE_EXCEPTIONS": True,
+        },
     }
 }
+
+# Проглоченные ошибки Redis пишем в лог, иначе о падении кеша никто не узнает.
+DJANGO_REDIS_LOG_IGNORED_EXCEPTIONS = True
 
 
 # Биржа для запросов цен и проверки символов: ключ из crypto.sources.SOURCES
@@ -241,13 +254,13 @@ CELERY_RESULT_SERIALIZER = "json"
 # совпадало с часовым поясом Django-проекта.
 CELERY_TIMEZONE = TIME_ZONE
 
-# Периодические задачи для Celery Beat. Формат: произвольное имя записи ->
-# какую задачу запускать и по какому расписанию. crontab(minute='*/5')
-# значит "в минуты, кратные 5" (:00, :05, :10, ...) — т.е. раз в 5 минут.
-# Для прод-режима (раз в час) достаточно заменить на crontab(minute=0).
+# Периодические задачи для Celery Beat. crontab(minute=0) значит
+# "в нулевую минуту каждого часа" (10:00, 11:00, ...) — т.е. раз в час.
+# Если меняешь расписание — поменяй и ANALYTICS_CACHE_TTL в services.py:
+# кеш аналитики должен жить чуть дольше интервала между запусками.
 CELERY_BEAT_SCHEDULE = {
-    "fetch-snapshot-every-5-minutes": {
+    "fetch-snapshot-every-hour": {
         "task": "crypto.tasks.fetch_snapshot_task",
-        "schedule": crontab(minute="*/5"),
+        "schedule": crontab(minute="0"),
     },
 }

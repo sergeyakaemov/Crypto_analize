@@ -42,6 +42,19 @@ def test_snapshot_list_query_count_does_not_grow(
     assert response.status_code == 200
 
 
+def test_snapshot_detail_is_served_from_cache(make_snapshot, django_assert_num_queries):
+    """Снимок после создания не меняется — повторный запрос отдаётся из кеша."""
+    client = APIClient()
+    url = api_reverse("snapshot-detail", pk=make_snapshot(coins=2).pk)
+
+    first = client.get(url)
+    with django_assert_num_queries(0):
+        second = client.get(url)
+
+    assert second.status_code == 200
+    assert second.content == first.content
+
+
 def test_snapshot_list_keeps_newest_first(make_snapshot):
     """annotate сбрасывает Meta.ordering — сортировка должна быть задана явно."""
     older = make_snapshot(coins=0)

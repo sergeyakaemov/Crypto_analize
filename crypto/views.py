@@ -3,6 +3,8 @@ from typing import Any, cast
 from celery.result import AsyncResult
 from django.contrib.auth.models import User
 from django.db.models import Count, Sum
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import cache_page
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import (
     OpenApiExample,
@@ -48,6 +50,10 @@ class SnapshotViewSet(viewsets.ReadOnlyModelViewSet):
         if self.action == "retrieve":
             return SnapshotDetailSerializer
         return SnapshotSerializer
+
+    @method_decorator(cache_page(60 * 60))
+    def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().retrieve(request, *args, **kwargs)
 
 
 class CoinPriceViewSet(viewsets.ReadOnlyModelViewSet):
@@ -102,7 +108,7 @@ class MarketStatsView(APIView):
 
     @extend_schema(summary="Статистика рынка", responses=MarketStatsSerializer)
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        return Response(MarketStatsSerializer(services.market_stats()).data)
+        return Response(services.get_analytics("market_stats"))
 
 
 class TopMoversView(APIView):
@@ -110,7 +116,7 @@ class TopMoversView(APIView):
 
     @extend_schema(summary="Лидеры роста", responses=CoinPriceSerializer(many=True))
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        return Response(CoinPriceSerializer(services.top_movers(), many=True).data)
+        return Response(services.get_analytics("top_movers"))
 
 
 class VolumeLeadersView(APIView):
@@ -120,7 +126,7 @@ class VolumeLeadersView(APIView):
         summary="Лидеры по объёму торгов", responses=CoinPriceSerializer(many=True)
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        return Response(CoinPriceSerializer(services.volume_leaders(), many=True).data)
+        return Response(services.get_analytics("volume_leaders"))
 
 
 class SnapshotCollectView(APIView):

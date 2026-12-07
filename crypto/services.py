@@ -4,14 +4,20 @@ from typing import Any
 
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import Avg, Max, Min, QuerySet, Sum
 
 from crypto.client import get_json
 from crypto.models import CoinPrice, Snapshot, WatchlistItem, normalize_symbol
+from crypto.serializers import CoinPriceSerializer, MarketStatsSerializer
 from crypto.sources import ProviderError, get_provider
 
 logger = logging.getLogger(__name__)
+
+# Сколько живёт кеш аналитики. Beat собирает снимок раз в час, кеш живёт
+# чуть дольше — 70 минут, чтобы не протухнуть до следующего прогрева.
+ANALYTICS_CACHE_TTL = 70 * 60
 
 
 class WatchlistError(Exception):
@@ -125,3 +131,27 @@ def collect_snapshot(source_name: str | None = None) -> dict[str, int | str]:
     )
 
     return {"snapshot_id": snapshot.pk, "coins_count": len(rows), "source": name}
+
+
+def build_analytics() -> dict[str, Any]:
+    """Считает всю аналитику из БД в готовом для ответа API виде."""
+    return {
+        "market_stats": MarketStatsSerializer(market_stats()).data,
+        "top_movers": CoinPriceSerializer(top_movers(), many=True).data,
+        "volume_leaders": CoinPriceSerializer(volume_leaders(), many=True).data,
+    }
+
+
+def warm_analytics_cache() -> None:
+    """Пересчитывает аналитику и кладёт её в кеш (прогрев после нового снимка)."""
+    cache.set_many(build_analytics(), timeout=ANALYTICS_CACHE_TTL)
+
+
+def get_analytics(key: str) -> Any:
+    """Достаёт аналитику из кеша; при промахе считает из БД и заполняет все ключи."""
+    data = cache.get(key)
+    if data is None:
+        analytics = build_analytics()
+        cache.set_many(analytics, timeout=ANALYTICS_CACHE_TTL)
+        data = analytics[key]
+    return data

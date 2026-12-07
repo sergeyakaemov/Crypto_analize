@@ -44,11 +44,11 @@ docker compose exec web python manage.py createsuperuser
 | Сервис | Что делает |
 |---|---|
 | `nginx` | обратный прокси, единственный сервис с портом наружу (80) |
-| `web` | Django под Gunicorn |
+| `web` | Django под Gunicorn, 2 воркера |
 | `worker` | Celery worker — выполняет фоновые задачи |
-| `beat` | Celery beat — раз в 5 минут ставит задачу сбора снимка рынка |
+| `beat` | Celery beat — раз в час ставит задачу сбора снимка рынка |
 | `db` | PostgreSQL 16 |
-| `redis` | Redis 7 — брокер задач, результаты задач и кеш лимитов |
+| `redis` | Redis 7 — брокер задач, результаты задач и кеш Django (лимиты запросов, аналитика, снимки) |
 
 `web`, `worker` и `beat` запускаются из одного образа (`Dockerfile`) от
 непривилегированного пользователя `app`. Данные PostgreSQL хранятся в volume
@@ -75,7 +75,7 @@ docker compose exec web python manage.py createsuperuser
 
 - Python 3.12+
 - PostgreSQL
-- Redis — брокер задач Celery и кеш для счётчиков лимитов (на Windows подойдёт Memurai)
+- Redis — брокер задач Celery и кеш Django: лимиты запросов, аналитика, снимки (на Windows подойдёт Memurai)
 
 ### Установка для разработки
 
@@ -120,7 +120,7 @@ celery -A config beat -l info
 | `COINMARKETCAP_API_KEY` | ключ CoinMarketCap (если выбрана эта биржа) | — |
 | `CELERY_BROKER_URL` | адрес брокера задач | `redis://localhost:6379/0` |
 | `CELERY_RESULT_BACKEND` | хранилище результатов задач | `redis://localhost:6379/1` |
-| `REDIS_CACHE_URL` | кеш Django и счётчики лимитов запросов | `redis://localhost:6379/2` |
+| `REDIS_CACHE_URL` | кеш Django: лимиты запросов, аналитика, снимки | `redis://localhost:6379/2` |
 
 `DJANGO_DEBUG` по умолчанию выключен: если на сервере забыть задать переменную,
 отладочные страницы с кодом и настройками не откроются посторонним.

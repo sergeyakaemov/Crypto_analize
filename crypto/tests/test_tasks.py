@@ -1,5 +1,6 @@
 import pytest
 import requests
+from django.core.cache import cache
 
 from crypto import tasks
 from crypto.models import Snapshot
@@ -18,6 +19,15 @@ def test_fetch_snapshot_task_success(mocker, exchange_response):
     assert payload["coins_count"] == 1
     assert payload["source"] == "coingecko"
     assert Snapshot.objects.filter(pk=payload["snapshot_id"]).exists()
+
+
+def test_fetch_snapshot_task_warms_analytics_cache(mocker, exchange_response):
+    """После сбора снимка аналитика по нему уже лежит в кеше — без запросов к API."""
+    mocker.patch("crypto.services.get_json", return_value=exchange_response)
+
+    tasks.fetch_snapshot_task.apply(args=[None])
+
+    assert cache.get("top_movers")[0]["name"] == "Bitcoin"
 
 
 @pytest.mark.parametrize(
