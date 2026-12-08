@@ -67,3 +67,43 @@ class WatchlistItem(models.Model):
     def save(self, *args, **kwargs):
         self.symbol = normalize_symbol(self.symbol)
         return super().save(*args, **kwargs)
+
+
+class Balance(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        related_name="balance",
+        on_delete=models.CASCADE,
+    )
+    amount = models.DecimalField(decimal_places=2, max_digits=20, default=0)
+
+    def __str__(self):
+        return f"{self.user} — {self.amount}"
+
+
+class Portfolio(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        related_name="portfolio",
+        on_delete=models.CASCADE,
+    )
+    symbol = models.CharField(max_length=20)
+    amount = models.DecimalField(decimal_places=12, max_digits=24)
+    buy_price = models.DecimalField(decimal_places=12, max_digits=24)
+    bought_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-bought_at", "-id")
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "symbol"],
+                name="unique_symbol_user",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.user} — {self.symbol}"
+
+    def save(self, *args, **kwargs):
+        self.symbol = normalize_symbol(self.symbol)
+        return super().save(*args, **kwargs)
