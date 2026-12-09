@@ -9,7 +9,14 @@ from django.db import IntegrityError, transaction
 from django.db.models import Avg, Max, Min, QuerySet, Sum
 
 from crypto.client import get_json
-from crypto.models import CoinPrice, Snapshot, WatchlistItem, normalize_symbol
+from crypto.models import (
+    Balance,
+    CoinPrice,
+    Portfolio,
+    Snapshot,
+    WatchlistItem,
+    normalize_symbol,
+)
 from crypto.serializers import CoinPriceSerializer, MarketStatsSerializer
 from crypto.sources import ProviderError, get_provider
 
@@ -38,6 +45,14 @@ class ExchangeUnavailable(WatchlistError):
 
 class WatchlistItemNotFound(WatchlistError):
     """Элемента нет или он принадлежит другому пользователю."""
+
+
+class PortfolioError(ValueError):
+    """Базовая ошибка портфеля."""
+
+
+class InsufficientFunds(PortfolioError):
+    """Не хватает денег."""
 
 
 def list_watchlist(user: User) -> QuerySet[WatchlistItem]:
@@ -155,3 +170,37 @@ def get_analytics(key: str) -> Any:
         cache.set_many(analytics, timeout=ANALYTICS_CACHE_TTL)
         data = analytics[key]
     return data
+
+
+class PortfolioService:
+    @staticmethod
+    def buy(user: User, symbol: str, amount: Decimal) -> Portfolio:
+        symbol = normalize_symbol(symbol)
+        coin = CoinPrice.objects.filter(
+            snapshot__in=_latest_snapshot(), symbol__iexact=symbol
+        ).first()
+        if coin is None:
+            raise PortfolioError(f"{symbol} монеты нет в последнем снимке.")
+        total = (coin.price * amount).quantize(Decimal("0.01"))
+
+        with transaction.atomic():
+            try:
+                balance = Balance.objects.select_for_update().get(user=user)
+            except Balance.DoesNotExist:
+                raise InsufficientFunds(f"{user} у пользователя нет баланса.")
+            if balance.amount < total:
+                raise InsufficientFunds(f"Нужно {total}, на счету {balance.amount}")
+            balance.amount -= total
+            balance.save(update_fields=["amount"])
+            position, created = Portfolio.objects.get_or_create(
+                user=user,
+                symbol=symbol,
+                defaults={"amount": amount, "buy_price": coin.price},
+            )
+            if not created:
+                position.buy_price = (
+                    position.amount * position.buy_price + amount * coin.price
+                ) / (position.amount + amount)
+                position.amount += amount
+                position.save(update_fields=["amount", "buy_price"])
+        return position
