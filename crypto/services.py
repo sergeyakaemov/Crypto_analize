@@ -55,6 +55,10 @@ class InsufficientFunds(PortfolioError):
     """Не хватает денег."""
 
 
+class InsufficientCoins(PortfolioError):
+    """Недостаточно монет"""
+
+
 def list_watchlist(user: User) -> QuerySet[WatchlistItem]:
     return WatchlistItem.objects.filter(user=user)
 
@@ -204,3 +208,31 @@ class PortfolioService:
                 position.amount += amount
                 position.save(update_fields=["amount", "buy_price"])
         return position
+
+    @staticmethod
+    def sell(user: User, symbol: str, amount: Decimal) -> Decimal:
+        symbol = normalize_symbol(symbol)
+        coin = CoinPrice.objects.filter(
+            snapshot__in=_latest_snapshot(), symbol__iexact=symbol
+        ).first()
+        if coin is None:
+            raise PortfolioError(f"{symbol} монеты нет в последнем снимке.")
+        total = (coin.price * amount).quantize(Decimal("0.01"))
+        with transaction.atomic():
+            try:
+                balance = Balance.objects.select_for_update().get(user=user)
+            except Balance.DoesNotExist:
+                raise InsufficientFunds(f"{user} у пользователя нет баланса.")
+            position = Portfolio.objects.filter(user=user, symbol=symbol).first()
+            if position is None:
+                raise InsufficientCoins("Монеты нет в портфеле.")
+            if position.amount < amount:
+                raise InsufficientCoins(f"Есть - {position.amount}, продаём - {amount}")
+            position.amount -= amount
+            if position.amount == 0:
+                position.delete()
+            else:
+                position.save(update_fields=["amount"])
+            balance.amount += total
+            balance.save(update_fields=["amount"])
+        return total
