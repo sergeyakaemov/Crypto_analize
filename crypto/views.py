@@ -29,6 +29,7 @@ from .serializers import (
     CoinHistorySerializer,
     CoinPriceSerializer,
     MarketStatsSerializer,
+    PortfolioPositionSerializer,
     PortfolioSerializer,
     SnapshotCollectSerializer,
     SnapshotDetailSerializer,
@@ -103,6 +104,17 @@ class WatchlistViewSet(viewsets.GenericViewSet):
             raise NotFound("Не найдено.")
 
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PortfolioListView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(
+        summary="Позиции портфеля.", responses=PortfolioPositionSerializer(many=True)
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        positions = services.PortfolioService.positions(cast(User, request.user))
+        return Response(PortfolioPositionSerializer(positions, many=True).data)
 
 
 class PortfolioBuyView(APIView):

@@ -5,6 +5,7 @@ from .views import (
     CoinPriceViewSet,
     MarketStatsView,
     PortfolioBuyView,
+    PortfolioListView,
     PortfolioSellView,
     SnapshotCollectView,
     SnapshotViewSet,
@@ -28,6 +29,7 @@ urlpatterns = [
     path(
         "analytics/volume-leaders/", VolumeLeadersView.as_view(), name="volume-leaders"
     ),
+    path("portfolio/", PortfolioListView.as_view(), name="portfolio-list"),
     path("portfolio/buy/", PortfolioBuyView.as_view(), name="portfolio-buy"),
     path("portfolio/sell/", PortfolioSellView.as_view(), name="portfolio-sell"),
 ]

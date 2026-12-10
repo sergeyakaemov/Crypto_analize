@@ -63,6 +63,27 @@ class PortfolioSerializer(serializers.ModelSerializer):
         fields = ["id", "symbol", "amount", "buy_price", "bought_at"]
 
 
+class PortfolioPositionSerializer(serializers.ModelSerializer):
+    current_price = serializers.DecimalField(
+        max_digits=24, decimal_places=12, read_only=True
+    )
+    current_value = serializers.DecimalField(
+        max_digits=30, decimal_places=2, read_only=True
+    )
+
+    class Meta:
+        model = Portfolio
+        fields = [
+            "id",
+            "symbol",
+            "amount",
+            "buy_price",
+            "bought_at",
+            "current_price",
+            "current_value",
+        ]
+
+
 class TradeSerializer(serializers.Serializer):
     symbol = serializers.CharField(max_length=20)
     amount = serializers.DecimalField(max_digits=24, decimal_places=12)
