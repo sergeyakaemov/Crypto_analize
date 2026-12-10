@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import CoinPrice, Snapshot, WatchlistItem
+from .models import Balance, CoinPrice, Portfolio, Snapshot, WatchlistItem
 
 
 class CoinPriceInline(admin.TabularInline):
@@ -22,4 +22,16 @@ class CoinPriceAdmin(admin.ModelAdmin):
 @admin.register(WatchlistItem)
 class WatchlistItemAdmin(admin.ModelAdmin):
     list_display = ("id", "user", "symbol", "created_at")
+    list_filter = ("user",)
+
+
+@admin.register(Balance)
+class BalanceAdmin(admin.ModelAdmin):
+    list_display = ("user", "amount")
+    list_filter = ("user",)
+
+
+@admin.register(Portfolio)
+class PortfolioAdmin(admin.ModelAdmin):
+    list_display = ("user", "symbol", "amount", "buy_price", "bought_at")
     list_filter = ("user",)

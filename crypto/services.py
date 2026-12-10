@@ -6,10 +6,17 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
-from django.db.models import Avg, Max, Min, QuerySet, Sum
+from django.db.models import Avg, F, Max, Min, OuterRef, QuerySet, Subquery, Sum
 
 from crypto.client import get_json
-from crypto.models import CoinPrice, Snapshot, WatchlistItem, normalize_symbol
+from crypto.models import (
+    Balance,
+    CoinPrice,
+    Portfolio,
+    Snapshot,
+    WatchlistItem,
+    normalize_symbol,
+)
 from crypto.serializers import CoinPriceSerializer, MarketStatsSerializer
 from crypto.sources import ProviderError, get_provider
 
@@ -38,6 +45,18 @@ class ExchangeUnavailable(WatchlistError):
 
 class WatchlistItemNotFound(WatchlistError):
     """Элемента нет или он принадлежит другому пользователю."""
+
+
+class PortfolioError(ValueError):
+    """Базовая ошибка портфеля."""
+
+
+class InsufficientFunds(PortfolioError):
+    """Не хватает денег."""
+
+
+class InsufficientCoins(PortfolioError):
+    """Недостаточно монет"""
 
 
 def list_watchlist(user: User) -> QuerySet[WatchlistItem]:
@@ -155,3 +174,86 @@ def get_analytics(key: str) -> Any:
         cache.set_many(analytics, timeout=ANALYTICS_CACHE_TTL)
         data = analytics[key]
     return data
+
+
+class PortfolioService:
+    @staticmethod
+    def positions(user: User) -> QuerySet[Portfolio]:
+        latest_price = CoinPrice.objects.filter(
+            snapshot__in=_latest_snapshot(), symbol__iexact=OuterRef("symbol")
+        ).values("price")[:1]
+        return (
+            Portfolio.objects.filter(user=user)
+            .annotate(current_price=Subquery(latest_price))
+            .annotate(current_value=F("amount") * F("current_price"))
+        )
+
+    @staticmethod
+    def summary(user: User) -> dict[str, Decimal]:
+        totals = PortfolioService.positions(user).aggregate(
+            total_value=Sum("current_value"),
+            total_cost=Sum(F("amount") * F("buy_price")),
+        )
+        value = totals["total_value"] or Decimal("0")
+        cost = totals["total_cost"] or Decimal("0")
+        return {"total_value": value, "total_cost": cost, "profit": value - cost}
+
+    @staticmethod
+    def buy(user: User, symbol: str, amount: Decimal) -> Portfolio:
+        symbol = normalize_symbol(symbol)
+        coin = CoinPrice.objects.filter(
+            snapshot__in=_latest_snapshot(), symbol__iexact=symbol
+        ).first()
+        if coin is None:
+            raise PortfolioError(f"{symbol} монеты нет в последнем снимке.")
+        total = (coin.price * amount).quantize(Decimal("0.01"))
+
+        with transaction.atomic():
+            try:
+                balance = Balance.objects.select_for_update().get(user=user)
+            except Balance.DoesNotExist:
+                raise InsufficientFunds(f"{user} у пользователя нет баланса.")
+            if balance.amount < total:
+                raise InsufficientFunds(f"Нужно {total}, на счету {balance.amount}")
+            balance.amount -= total
+            balance.save(update_fields=["amount"])
+            position, created = Portfolio.objects.get_or_create(
+                user=user,
+                symbol=symbol,
+                defaults={"amount": amount, "buy_price": coin.price},
+            )
+            if not created:
+                position.buy_price = (
+                    position.amount * position.buy_price + amount * coin.price
+                ) / (position.amount + amount)
+                position.amount += amount
+                position.save(update_fields=["amount", "buy_price"])
+        return position
+
+    @staticmethod
+    def sell(user: User, symbol: str, amount: Decimal) -> Decimal:
+        symbol = normalize_symbol(symbol)
+        coin = CoinPrice.objects.filter(
+            snapshot__in=_latest_snapshot(), symbol__iexact=symbol
+        ).first()
+        if coin is None:
+            raise PortfolioError(f"{symbol} монеты нет в последнем снимке.")
+        total = (coin.price * amount).quantize(Decimal("0.01"))
+        with transaction.atomic():
+            try:
+                balance = Balance.objects.select_for_update().get(user=user)
+            except Balance.DoesNotExist:
+                raise InsufficientFunds(f"{user} у пользователя нет баланса.")
+            position = Portfolio.objects.filter(user=user, symbol=symbol).first()
+            if position is None:
+                raise InsufficientCoins("Монеты нет в портфеле.")
+            if position.amount < amount:
+                raise InsufficientCoins(f"Есть - {position.amount}, продаём - {amount}")
+            position.amount -= amount
+            if position.amount == 0:
+                position.delete()
+            else:
+                position.save(update_fields=["amount"])
+            balance.amount += total
+            balance.save(update_fields=["amount"])
+        return total
