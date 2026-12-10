@@ -6,7 +6,7 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
-from django.db.models import Avg, Max, Min, QuerySet, Sum
+from django.db.models import Avg, F, Max, Min, OuterRef, QuerySet, Subquery, Sum
 
 from crypto.client import get_json
 from crypto.models import (
@@ -177,6 +177,17 @@ def get_analytics(key: str) -> Any:
 
 
 class PortfolioService:
+    @staticmethod
+    def positions(user: User) -> QuerySet[Portfolio]:
+        latest_price = CoinPrice.objects.filter(
+            snapshot__in=_latest_snapshot(), symbol__iexact=OuterRef("symbol")
+        ).values("price")[:1]
+        return (
+            Portfolio.objects.filter(user=user)
+            .annotate(current_price=Subquery(latest_price))
+            .annotate(current_value=F("amount") * F("current_price"))
+        )
+
     @staticmethod
     def buy(user: User, symbol: str, amount: Decimal) -> Portfolio:
         symbol = normalize_symbol(symbol)
