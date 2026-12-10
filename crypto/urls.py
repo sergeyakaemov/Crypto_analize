@@ -4,6 +4,8 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     CoinPriceViewSet,
     MarketStatsView,
+    PortfolioBuyView,
+    PortfolioSellView,
     SnapshotCollectView,
     SnapshotViewSet,
     TaskStatusView,
@@ -26,4 +28,6 @@ urlpatterns = [
     path(
         "analytics/volume-leaders/", VolumeLeadersView.as_view(), name="volume-leaders"
     ),
+    path("portfolio/buy/", PortfolioBuyView.as_view(), name="portfolio-buy"),
+    path("portfolio/sell/", PortfolioSellView.as_view(), name="portfolio-sell"),
 ]
