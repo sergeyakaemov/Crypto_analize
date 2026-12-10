@@ -31,6 +31,7 @@ from .serializers import (
     MarketStatsSerializer,
     PortfolioPositionSerializer,
     PortfolioSerializer,
+    PortfolioSummarySerializer,
     SnapshotCollectSerializer,
     SnapshotDetailSerializer,
     SnapshotSerializer,
@@ -115,6 +116,15 @@ class PortfolioListView(APIView):
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         positions = services.PortfolioService.positions(cast(User, request.user))
         return Response(PortfolioPositionSerializer(positions, many=True).data)
+
+
+class PortfolioSummaryView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(summary="Итог портфеля.", responses=PortfolioSummarySerializer)
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        summary = services.PortfolioService.summary(cast(User, request.user))
+        return Response(PortfolioSummarySerializer(summary).data)
 
 
 class PortfolioBuyView(APIView):

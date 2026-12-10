@@ -189,6 +189,16 @@ class PortfolioService:
         )
 
     @staticmethod
+    def summary(user: User) -> dict[str, Decimal]:
+        totals = PortfolioService.positions(user).aggregate(
+            total_value=Sum("current_value"),
+            total_cost=Sum(F("amount") * F("buy_price")),
+        )
+        value = totals["total_value"] or Decimal("0")
+        cost = totals["total_cost"] or Decimal("0")
+        return {"total_value": value, "total_cost": cost, "profit": value - cost}
+
+    @staticmethod
     def buy(user: User, symbol: str, amount: Decimal) -> Portfolio:
         symbol = normalize_symbol(symbol)
         coin = CoinPrice.objects.filter(

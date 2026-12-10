@@ -84,6 +84,16 @@ class PortfolioPositionSerializer(serializers.ModelSerializer):
         ]
 
 
+class PortfolioSummarySerializer(serializers.Serializer):
+    total_value = serializers.DecimalField(
+        max_digits=30, decimal_places=2, read_only=True
+    )
+    total_cost = serializers.DecimalField(
+        max_digits=30, decimal_places=2, read_only=True
+    )
+    profit = serializers.DecimalField(max_digits=30, decimal_places=2, read_only=True)
+
+
 class TradeSerializer(serializers.Serializer):
     symbol = serializers.CharField(max_length=20)
     amount = serializers.DecimalField(max_digits=24, decimal_places=12)

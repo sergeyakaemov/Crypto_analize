@@ -7,6 +7,7 @@ from .views import (
     PortfolioBuyView,
     PortfolioListView,
     PortfolioSellView,
+    PortfolioSummaryView,
     SnapshotCollectView,
     SnapshotViewSet,
     TaskStatusView,
@@ -32,4 +33,7 @@ urlpatterns = [
     path("portfolio/", PortfolioListView.as_view(), name="portfolio-list"),
     path("portfolio/buy/", PortfolioBuyView.as_view(), name="portfolio-buy"),
     path("portfolio/sell/", PortfolioSellView.as_view(), name="portfolio-sell"),
+    path(
+        "portfolio/summary/", PortfolioSummaryView.as_view(), name="portfolio-summary"
+    ),
 ]
