@@ -29,9 +29,13 @@ from .serializers import (
     CoinHistorySerializer,
     CoinPriceSerializer,
     MarketStatsSerializer,
+    PortfolioPositionSerializer,
+    PortfolioSerializer,
+    PortfolioSummarySerializer,
     SnapshotCollectSerializer,
     SnapshotDetailSerializer,
     SnapshotSerializer,
+    TradeSerializer,
     WatchlistItemSerializer,
 )
 from .tasks import fetch_snapshot_task
@@ -101,6 +105,71 @@ class WatchlistViewSet(viewsets.GenericViewSet):
             raise NotFound("Не найдено.")
 
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PortfolioListView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(
+        summary="Позиции портфеля.", responses=PortfolioPositionSerializer(many=True)
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        positions = services.PortfolioService.positions(cast(User, request.user))
+        return Response(PortfolioPositionSerializer(positions, many=True).data)
+
+
+class PortfolioSummaryView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(summary="Итог портфеля.", responses=PortfolioSummarySerializer)
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        summary = services.PortfolioService.summary(cast(User, request.user))
+        return Response(PortfolioSummarySerializer(summary).data)
+
+
+class PortfolioBuyView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(
+        summary="Покупка монеты.",
+        request=TradeSerializer,
+        responses=PortfolioSerializer,
+    )
+    def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        serializer = TradeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            position = services.PortfolioService.buy(
+                cast(User, request.user),
+                serializer.validated_data["symbol"],
+                serializer.validated_data["amount"],
+            )
+        except services.PortfolioError as error:
+            raise ValidationError(str(error))
+
+        return Response(PortfolioSerializer(position).data)
+
+
+class PortfolioSellView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(
+        summary="Продажа монеты.",
+        request=TradeSerializer,
+    )
+    def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        serializer = TradeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            sum_sell = services.PortfolioService.sell(
+                cast(User, request.user),
+                serializer.validated_data["symbol"],
+                serializer.validated_data["amount"],
+            )
+        except services.PortfolioError as error:
+            raise ValidationError(str(error))
+
+        return Response({"total": str(sum_sell)})
 
 
 class MarketStatsView(APIView):

@@ -1,6 +1,8 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
-from .models import CoinPrice, Snapshot, WatchlistItem
+from .models import CoinPrice, Portfolio, Snapshot, WatchlistItem
 from .sources import SOURCES
 
 
@@ -53,6 +55,53 @@ class WatchlistItemSerializer(serializers.ModelSerializer):
         model = WatchlistItem
         fields = ["id", "symbol", "created_at"]
         read_only_fields = ["id", "created_at"]
+
+
+class PortfolioSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Portfolio
+        fields = ["id", "symbol", "amount", "buy_price", "bought_at"]
+
+
+class PortfolioPositionSerializer(serializers.ModelSerializer):
+    current_price = serializers.DecimalField(
+        max_digits=24, decimal_places=12, read_only=True
+    )
+    current_value = serializers.DecimalField(
+        max_digits=30, decimal_places=2, read_only=True
+    )
+
+    class Meta:
+        model = Portfolio
+        fields = [
+            "id",
+            "symbol",
+            "amount",
+            "buy_price",
+            "bought_at",
+            "current_price",
+            "current_value",
+        ]
+
+
+class PortfolioSummarySerializer(serializers.Serializer):
+    total_value = serializers.DecimalField(
+        max_digits=30, decimal_places=2, read_only=True
+    )
+    total_cost = serializers.DecimalField(
+        max_digits=30, decimal_places=2, read_only=True
+    )
+    profit = serializers.DecimalField(max_digits=30, decimal_places=2, read_only=True)
+
+
+class TradeSerializer(serializers.Serializer):
+    symbol = serializers.CharField(max_length=20)
+    amount = serializers.DecimalField(max_digits=24, decimal_places=12)
+
+    def validate_amount(self, value: Decimal) -> Decimal:
+        if value <= 0:
+            raise serializers.ValidationError("Количество монет должно быть больше 0")
+        return value
 
 
 class SnapshotCollectSerializer(serializers.Serializer):
