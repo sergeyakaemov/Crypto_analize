@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.db.models.functions import Upper
 
 from crypto.sources import SOURCES
 
@@ -32,6 +33,14 @@ class CoinPrice(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=["snapshot", "symbol"], name="unique_symbol_snapshot"
+            )
+        ]
+
+        indexes = [
+            models.Index(
+                Upper("symbol"),
+                models.F("id").desc(),
+                name="coinprice_upper_symbol_id_idx",
             )
         ]
 
