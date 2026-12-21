@@ -13,6 +13,9 @@ class Snapshot(models.Model):
         # Вторичный ключ по id: created_at может совпасть у снимков, созданных
         # в одну миллисекунду, а при равных ключах порядок строк не определён.
         ordering = ("-created_at", "-id")
+        indexes = [
+            models.Index(fields=["-created_at", "-id"], name="snapshot_created_id_idx"),
+        ]
 
     def __str__(self):
         return f"Снимок #{self.pk} от {self.created_at:%d.%m.%Y %H:%M}"
