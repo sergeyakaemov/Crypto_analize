@@ -5,7 +5,7 @@ def test_coin_creation(btc):
 
 
 def test_coin_repr(btc):
-    assert repr(btc) == "Bitcoin (XXX)"
+    assert repr(btc) == "Bitcoin (BTC)"
 
 
 def test_coin_to_dict(btc):
