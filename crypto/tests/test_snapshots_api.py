@@ -1,8 +1,11 @@
+import pytest
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from crypto.models import CoinPrice, Snapshot
 from crypto.tests.helpers import api_reverse
+
+pytestmark = pytest.mark.django_db
 
 
 class SnapShotApiTests(APITestCase):

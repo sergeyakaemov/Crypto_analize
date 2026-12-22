@@ -24,3 +24,5 @@ jobs:
         run: mypy .
       - name: Migrations
         run: python manage.py makemigrations --check
+      - name: Unit tests
+        run: pytest -m "not django_db"
