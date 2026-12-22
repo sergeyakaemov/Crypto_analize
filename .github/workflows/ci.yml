@@ -1,0 +1,48 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    env:
+      DJANGO_SECRET_KEY: ci-test-key
+      POSTGRES_PASSWORD: ci-password
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_DB: crypto
+          POSTGRES_PASSWORD: ci-password
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7
+        ports:
+          - "6379:6379"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Ruff
+        run: ruff check .
+      - name: Format
+        run: ruff format --check .
+      - name: MyPy
+        run: mypy .
+      - name: Migrations
+        run: python manage.py makemigrations --check
+      - name: Unit tests
+        run: pytest -m "not django_db"
+      - name: Integration tests
+        run: pytest -m "django_db"
