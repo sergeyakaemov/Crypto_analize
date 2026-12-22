@@ -7,6 +7,8 @@ on:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    env:
+      DJANGO_SECRET_KEY: ci-test-key
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
