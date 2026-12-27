@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.db.models.functions import Upper
 
 from crypto.sources import SOURCES
 
@@ -12,6 +13,9 @@ class Snapshot(models.Model):
         # Вторичный ключ по id: created_at может совпасть у снимков, созданных
         # в одну миллисекунду, а при равных ключах порядок строк не определён.
         ordering = ("-created_at", "-id")
+        indexes = [
+            models.Index(fields=["-created_at", "-id"], name="snapshot_created_id_idx"),
+        ]
 
     def __str__(self):
         return f"Снимок #{self.pk} от {self.created_at:%d.%m.%Y %H:%M}"
@@ -32,6 +36,14 @@ class CoinPrice(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=["snapshot", "symbol"], name="unique_symbol_snapshot"
+            )
+        ]
+
+        indexes = [
+            models.Index(
+                Upper("symbol"),
+                models.F("id").desc(),
+                name="coinprice_upper_symbol_id_idx",
             )
         ]
 
